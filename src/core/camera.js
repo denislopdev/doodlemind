@@ -11,6 +11,7 @@ export class Camera {
     this.home = { x: 0, y: 0, zoom: 1 };
     this.history = [];
     this.future = [];
+    this.navStart = null;
     this.anim = null;
     this.onChange = null;
   }
@@ -31,18 +32,50 @@ export class Camera {
     if (this.onChange) this.onChange(this.snapshot());
   }
 
+  sameView(a, b) {
+    return a && b && Math.hypot(a.x - b.x, a.y - b.y) < 0.5 && Math.abs(a.zoom - b.zoom) < 0.001;
+  }
+
   recordHistory() {
+    this.commitNav();
     const last = this.history[this.history.length - 1];
     const snap = this.snapshot();
-    if (last && Math.hypot(last.x - snap.x, last.y - snap.y) < 0.5 && Math.abs(last.zoom - snap.zoom) < 0.001) {
-      return;
-    }
+    if (this.sameView(last, snap)) return;
     this.history.push(snap);
     if (this.history.length > 40) this.history.shift();
     this.future = [];
+    this.emit();
+  }
+
+  beginNav() {
+    if (!this.navStart) this.navStart = this.snapshot();
+  }
+
+  commitNav() {
+    if (!this.navStart) return false;
+    const start = this.navStart;
+    this.navStart = null;
+    if (this.sameView(start, this.snapshot())) return false;
+    const last = this.history[this.history.length - 1];
+    if (!this.sameView(last, start)) {
+      this.history.push(start);
+      if (this.history.length > 40) this.history.shift();
+    }
+    this.future = [];
+    this.emit();
+    return true;
+  }
+
+  canBack() {
+    return this.history.length > 0;
+  }
+
+  canForward() {
+    return this.future.length > 0;
   }
 
   back() {
+    this.commitNav();
     if (!this.history.length) return false;
     this.future.push(this.snapshot());
     this.restore(this.history.pop());
@@ -50,6 +83,7 @@ export class Camera {
   }
 
   forward() {
+    this.commitNav();
     if (!this.future.length) return false;
     this.history.push(this.snapshot());
     this.restore(this.future.pop());

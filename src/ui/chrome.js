@@ -24,6 +24,8 @@ export class Chrome {
     this.root.querySelector("#btn-search").addEventListener("click", () => this.app.toggleSearch());
     this.root.querySelector("#btn-menu").addEventListener("click", () => this.app.toggleMenu());
     this.root.querySelector("#btn-add").addEventListener("click", () => this.app.createAtCenter());
+    this.root.querySelector("#btn-back").addEventListener("click", () => this.app.goBack());
+    this.root.querySelector("#btn-forward").addEventListener("click", () => this.app.goForward());
     this.root.querySelector("#btn-zoom-in").addEventListener("click", () => this.app.zoomBy(1.18));
     this.root.querySelector("#btn-zoom-out").addEventListener("click", () => this.app.zoomBy(0.84));
     this.root.querySelector("#btn-fit").addEventListener("click", () => this.app.fitAll());
@@ -70,6 +72,11 @@ export class Chrome {
 
   setZoom(zoom) {
     this.els.zoom.textContent = formatZoom(zoom);
+  }
+
+  setNavHistory(canBack, canForward) {
+    this.root.querySelector("#btn-back").disabled = !canBack;
+    this.root.querySelector("#btn-forward").disabled = !canForward;
   }
 
   showFirstRun(show) {

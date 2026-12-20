@@ -94,8 +94,10 @@ export class DoodleMindApp {
     this.chrome = new Chrome(document, this);
     this.camera.onChange = () => {
       this.chrome.setZoom(this.camera.zoom);
+      this.chrome.setNavHistory(this.camera.canBack(), this.camera.canForward());
       this.renderer.markDirty();
     };
+    this.commitCameraNavSoon = debounce(() => this.camera.commitNav(), 180);
     await this.db.open();
     await this.load();
     this.bind();
@@ -327,14 +329,30 @@ export class DoodleMindApp {
   onWheel(e) {
     e.preventDefault();
     this.camera.stopAnimation();
+    this.camera.beginNav();
     const factor = Math.exp(-e.deltaY * 0.0015);
     this.camera.zoomAt(factor, e.clientX, e.clientY, this.view);
+    this.commitCameraNavSoon();
     this.saveSoon();
   }
 
   zoomBy(factor) {
+    this.camera.beginNav();
     this.camera.zoomAt(factor, this.view.width / 2, this.view.height / 2, this.view);
+    this.camera.commitNav();
     this.saveSoon();
+  }
+
+  goBack() {
+    this.camera.commitNav();
+    this.camera.stopAnimation();
+    if (this.camera.back()) this.saveSoon();
+  }
+
+  goForward() {
+    this.camera.commitNav();
+    this.camera.stopAnimation();
+    if (this.camera.forward()) this.saveSoon();
   }
 
   hitThought(sx, sy) {
@@ -379,6 +397,7 @@ export class DoodleMindApp {
     this.chrome.closeContext();
     if (this.pointers.size === 2) {
       const pts = [...this.pointers.values()];
+      this.camera.beginNav();
       this.pinch = {
         dist: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y),
         zoom: this.camera.zoom,
@@ -389,6 +408,7 @@ export class DoodleMindApp {
       return;
     }
     if (e.button === 1 || this.spaceDown) {
+      this.camera.beginNav();
       this.live = { mode: "pan", x: e.clientX, y: e.clientY, moved: false };
       return;
     }
@@ -445,6 +465,7 @@ export class DoodleMindApp {
     }
     this.lastEmptyX = e.clientX;
     this.lastEmptyY = e.clientY;
+    this.camera.beginNav();
     this.live = { mode: "pan", x: e.clientX, y: e.clientY, moved: false, empty: true };
     this.longPressTimer = window.setTimeout(() => {
       if (this.live.mode === "pan" && !this.live.moved) this.openCanvasMenu(e.clientX, e.clientY);
@@ -544,7 +565,10 @@ export class DoodleMindApp {
 
   onPointerUp(e) {
     this.pointers.delete(e.pointerId);
-    if (this.pointers.size < 2) this.pinch = null;
+    if (this.pointers.size < 2) {
+      if (this.pinch) this.camera.commitNav();
+      this.pinch = null;
+    }
     clearTimeout(this.longPressTimer);
     this.root.classList.remove("is-navigating");
     const live = this.live;
@@ -555,6 +579,8 @@ export class DoodleMindApp {
       return;
     }
     if (live.mode === "pan") {
+      if (live.moved) this.camera.commitNav();
+      else this.camera.navStart = null;
       if (!live.moved && live.empty) this.onEmptyClick();
       else this.saveSoon();
       return;
@@ -1460,8 +1486,8 @@ export class DoodleMindApp {
     if (e.key === "Backspace" && this.camera) {
       /* history navigation */
     }
-    if (e.altKey && e.key === "ArrowLeft") this.camera.back();
-    if (e.altKey && e.key === "ArrowRight") this.camera.forward();
+    if (e.altKey && e.key === "ArrowLeft") this.goBack();
+    if (e.altKey && e.key === "ArrowRight") this.goForward();
   }
 
   undo() {
