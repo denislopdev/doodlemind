@@ -202,11 +202,16 @@ export class Renderer {
       ctx.strokeStyle = app.selection.has(thought.id) ? theme.ink : "rgba(48,51,47,0.22)";
       ctx.stroke();
       ctx.fillStyle = theme.ink;
-      ctx.font = "13px 'Caveat', 'Noto Sans', sans-serif";
+      ctx.font = "13px 'Caveat', 'Noto Sans Hebrew', 'Noto Sans', sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       const title = displayTitle(thought);
-      ctx.fillText(title.length > 18 ? title.slice(0, 17) + "…" : title, screen.x, screen.y);
+      const fitted = ellipsizeToWidth(ctx, title, Math.max(8, ww - 20));
+      ctx.save();
+      roundRect(ctx, screen.x - ww / 2, screen.y - hh / 2, ww, hh, 12);
+      ctx.clip();
+      ctx.fillText(fitted, screen.x, screen.y);
+      ctx.restore();
     }
     ctx.restore();
   }
@@ -423,6 +428,23 @@ function memoryOpacity(thought, app) {
   const recency = clamp(1 - ageDays / 90, 0.45, 1);
   const visits = clamp(0.7 + (thought.openCount || 0) * 0.04, 0.7, 1);
   return Math.min(recency, visits);
+}
+
+function ellipsizeToWidth(ctx, text, maxWidth) {
+  const value = String(text || "");
+  if (maxWidth <= 0) return "";
+  if (ctx.measureText(value).width <= maxWidth) return value;
+  const ellipsis = "…";
+  if (ctx.measureText(ellipsis).width > maxWidth) return "";
+  let low = 0;
+  let high = value.length;
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    const candidate = value.slice(0, mid).trimEnd() + ellipsis;
+    if (ctx.measureText(candidate).width <= maxWidth) low = mid;
+    else high = mid - 1;
+  }
+  return low <= 0 ? ellipsis : value.slice(0, low).trimEnd() + ellipsis;
 }
 
 function roundRect(ctx, x, y, w, h, r) {
